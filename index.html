@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17191e">
+<meta name="robots" content="noindex">
+<title>Карточки</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: спокойный инструмент для ежедневной тренировки памяти.
+   IDEA: стопка бумажных карточек: одна в руке, остальные ждут.
+   PICTURE: большая карточка в центре экрана тренировки.
+   COLOUR: тёплый тёмный фон, коралл = «не знал», шалфей = «знал», жёлтый = «сложное».
+   LAYOUT: одна колонка для телефона, крупные кнопки внизу под большой палец. */
+:root{--bg:#17191e;--card:#21252c;--line:#323843;--tx:#eef0f3;--mute:#98a1ad;--no:#e8735f;--ok:#6fa08a;--hard:#f2c14e;--acc:#8fc1ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;gap:6px;padding:10px 10px;border-bottom:1px solid var(--line)}
+header h1{flex:1;font-size:19px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:none;border:0;color:var(--tx);font-size:22px;min-width:44px;height:44px;border-radius:10px}
+.ib:active{background:var(--line)}
+main{padding:12px;max-width:640px;margin:0 auto;padding-bottom:120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1}
+.btn{display:block;width:100%;background:var(--acc);color:#0b1a2b;border:0;border-radius:12px;font-size:17px;font-weight:600;padding:15px;margin-top:10px}
+.btn.sec{background:#2b313a;color:var(--tx)}
+.btn.no{background:var(--no);color:#2a0d07}.btn.ok{background:var(--ok);color:#08200f}
+.btn:disabled{opacity:.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .btn{margin-top:0}
+input,select,textarea{width:100%;background:#101216;color:var(--tx);border:1px solid var(--line);border-radius:10px;font:16px system-ui,sans-serif;padding:12px 10px}
+textarea{min-height:200px;font-size:15px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
+.bar{height:6px;background:#101216;border-radius:3px;overflow:hidden;margin-top:8px;display:flex}
+.bar i{display:block;height:100%}
+.col{display:flex;gap:10px;align-items:center}
+.col .chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:16px}
+.col.sel .chk{background:var(--acc);border-color:var(--acc);color:#0b1a2b}
+.col .nm{font-weight:600;overflow-wrap:anywhere}
+.grp{display:flex;gap:10px;align-items:center;padding:14px 4px 8px}.grp .chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:16px}.grp.sel .chk{background:var(--acc);border-color:var(--acc);color:#0b1a2b}.grp .nm{font-weight:650}.sub{padding-left:12px;border-left:2px solid var(--line);margin-left:16px}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#2b313a;color:var(--mute);margin-right:4px}
+.pill.h{background:#3a3118;color:var(--hard)}.pill.d{background:#16283a;color:var(--acc)}
+.it{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.it:first-child{border-top:0}
+.it div{overflow-wrap:anywhere;white-space:pre-wrap}
+.it .st{font-size:20px;text-align:center;background:none;border:0;color:var(--mute);height:36px}
+.it .st.on{color:var(--hard)}
+.it .meta{grid-column:1/3;font-size:12px;color:var(--mute);margin-top:-4px}
+/* тренировка */
+.train{display:flex;flex-direction:column;min-height:calc(100dvh - 66px);padding:12px;max-width:640px;margin:0 auto}
+.stats{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);gap:8px;flex-wrap:wrap}
+.flash{flex:1;margin:12px 0;background:#f6f1e7;color:#1c1d20;border-radius:18px;padding:22px 18px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;position:relative;box-shadow:0 10px 0 -4px #d9d2c4,0 20px 0 -8px #a9a396;min-height:260px;user-select:none}
+.flash .q{font-size:clamp(24px,7vw,38px);font-weight:650;line-height:1.2;overflow-wrap:anywhere;white-space:pre-wrap}
+.flash .a{font-size:clamp(20px,5.6vw,30px);color:#2f6b55;margin-top:18px;padding-top:18px;border-top:2px dashed #d0c8b8;width:100%;overflow-wrap:anywhere;white-space:pre-wrap}
+.flash .tap{position:absolute;bottom:12px;font-size:13px;color:#8a8478}
+.flash .corner{position:absolute;top:8px;display:flex;gap:2px}
+.flash .corner.l{left:8px}.flash .corner.r{right:8px}
+.flash .corner button{background:none;border:0;font-size:24px;width:44px;height:44px;color:#b9b2a4;border-radius:10px}
+.flash .corner button.on{color:#d9a21b}
+.flash.new::before{content:'новая';position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:12px;color:#8a8478;letter-spacing:.02em}
+.flash.anim{animation:in .18s ease-out}
+@keyframes in{from{transform:translateY(8px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.flash.anim{animation:none}}
+.dots{display:flex;gap:4px;justify-content:center;margin-top:4px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--ok)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b313a;color:var(--tx);padding:10px 16px;border-radius:12px;font-size:15px;z-index:20;max-width:90vw;text-align:center;box-shadow:0 6px 20px #0008}
+.modal{position:fixed;inset:0;background:#000a;z-index:15;display:flex;align-items:flex-end;justify-content:center}
+.modal .box{background:var(--card);border-radius:18px 18px 0 0;padding:16px;width:100%;max-width:640px;max-height:90dvh;overflow:auto;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--tx);font-size:17px;padding:14px 6px;border-top:1px solid var(--line)}
+.menu button:first-child{border-top:0}
+.menu button.del{color:var(--no)}
+.prev{max-height:180px;overflow:auto;font-size:14px;margin-top:8px}
+.prev div{padding:3px 0;border-top:1px solid var(--line)}
+.empty{text-align:center;padding:40px 10px;color:var(--mute)}
+.seg{display:flex;background:#101216;border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;background:none;border:0;color:var(--mute);padding:10px 4px;border-radius:8px;font-size:14px}
+.seg button.on{background:#2b313a;color:var(--tx)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header id="hd"></header>
+<div id="app"></div>
+<div id="modal"></div>
+<script>
+{
+// ===== Хранилище =====
+const KEY = 'karty-v1', AI_MODEL = 'claude-opus-5-5';
+const DEF = {cols: [], set: {win: 10, need: 2, dir: 'fb', autoHard: 2}, last: [], drive: {url: '', last: 0, root: ''}, fold: []};
+let S;
+try{ S = JSON.parse(localStorage.getItem(KEY)) || DEF; }catch(e){ S = DEF; }
+S.set = Object.assign({}, DEF.set, S.set || {}); S.cols = S.cols || []; S.last = S.last || []; S.drive = Object.assign({}, DEF.drive, S.drive || {}); S.fold = S.fold || [];
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('Не удалось сохранить: память браузера переполнена'); } };
+const aiKey = () => { try{ return localStorage.getItem('karty-ai') || ''; }catch(e){ return ''; } };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const DAY = 864e5;
+const dayStart = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const $ = id => document.getElementById(id);
+const col = id => S.cols.find(c => c.id === id);
+const allCards = () => S.cols.flatMap(c => c.cards.map(k => (k._c = c.id, k)));
+const isDue = k => k.st === 2 && k.due && k.due <= dayStart() + DAY - 1;
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + ' ' + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
+const card = (f, b) => ({id: uid(), f, b, st: 0, ok: 0, err: 0, hard: false, due: 0, iv: 0});
+
+let view = {name: 'home'}, sel = new Set(), sess = null;
+let toastT;
+function toast(t){ clearTimeout(toastT); let el = $('toast'); if (!el){ el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.append(el); } el.textContent = t; el.hidden = false; toastT = setTimeout(() => el.hidden = true, 2600); }
+
+// ===== Разбор текста в карточки =====
+const SEPS = ['\t', ' | ', '|', ' — ', ' – ', ' - ', '—', '–', ' = ', ';', ' : '];
+function parse(text){
+  const lines = String(text).replace(/\r/g, '').split('\n').map(l => l.trim()).filter(l => l && !/^```/.test(l));
+  const out = [], bad = [];
+  for (let l of lines){
+    l = l.replace(/^(\d+[.)]\s+|[-*•]\s+)/, '').replace(/\*\*/g, '');
+    const sep = SEPS.find(s => l.includes(s));
+    if (!sep){ bad.push(l); continue; }
+    const i = l.indexOf(sep), f = l.slice(0, i).trim().replace(/\\n/g, '\n'), b = l.slice(i + sep.length).trim().replace(/\\n/g, '\n');
+    if (f && b) out.push([f, b]); else bad.push(l);
+  }
+  return {cards: out, bad};
+}
+const toText = cards => cards.map(k => `${k.f.replace(/\n/g, '\\n')} — ${k.b.replace(/\n/g, '\\n')}`).join('\n');
+const AI_FORMAT = 'Формат ответа строго: одна карточка на строку, «вопрос — ответ» через длинное тире с пробелами. Без нумерации, заголовков, пояснений и пустых строк. Перенос строки внутри карточки пиши как \\n.';
+
+// Слияние: карточки с тем же вопросом сохраняют прогресс.
+function mergeInto(c, pairs, replace){
+  const byF = new Map(c.cards.map(k => [k.f.toLowerCase(), k]));
+  const res = pairs.map(([f, b]) => { const o = byF.get(f.toLowerCase()); if (o){ byF.delete(f.toLowerCase()); if (o.b !== b){ o.b = b; } return o; } return card(f, b); });
+  c.cards = replace ? res : c.cards.concat(res.filter(k => !c.cards.includes(k)));
+  return res.length;
+}
+
+// ===== Google Drive =====
+// Файл словаря: одна карточка на строку. Разделитель определяем по файлу целиком (тот, что есть почти в каждой строке),
+// режем по первому вхождению: «el cambio [эль ка́мбьо];сдача; обмен» → «el cambio [эль ка́мбьо]» / «сдача; обмен».
+function parseDoc(text){
+  const lines = String(text).replace(/\r/g, '').replace(/\\([\[\]()*_])/g, '$1').split('\n').map(l => l.trim()).filter(Boolean);
+  const sep = ['\t', ';', ' | ', '|', ' — ', ' – ', ' = ', ' - '].find(x => lines.filter(l => l.includes(x)).length >= lines.length * .7);
+  if (!sep) return parse(text).cards;
+  return lines.map(l => { const i = l.indexOf(sep); return i < 0 ? null : [l.slice(0, i).trim(), l.slice(i + sep.length).trim()]; }).filter(p => p && p[0] && p[1]);
+}
+const grpKey = c => c.src ? (c.path || []).join(' / ') : null;
+const colName = n => n.replace(/\.(txt|csv|tsv)$/i, '').replace(/_/g, ' ').trim();
+let syncing = false;
+async function sync(manual){
+  const url = S.drive.url; if (!url || syncing) return;
+  if (!navigator.onLine){ if (manual) toast('Нет интернета'); return; }
+  syncing = true; if (manual) toast('Забираю словари из Google Drive…');
+  try{
+    const r = await fetch(url, {redirect: 'follow'}), j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'ошибка моста');
+    let add = 0, upd = 0, del = 0;
+    const seen = new Set();
+    for (const f of j.files){
+      const pairs = parseDoc(f.text); if (!pairs.length) continue;
+      seen.add(f.id);
+      let c = S.cols.find(x => x.src === f.id);
+      if (!c){ c = {id: uid(), name: colName(f.name), cards: [], src: f.id}; S.cols.push(c); add++; }
+      else if (c.mod !== f.mod) upd++;
+      c.path = f.path; c.file = f.name; c.name = colName(f.name);
+      if (c.mod !== f.mod || !c.cards.length){ mergeInto(c, pairs, true); c.mod = f.mod; }
+    }
+    // Файл удалён из папки — убираем его коллекцию (только если мост ответил списком, а не пустотой).
+    if (j.files.length) S.cols = S.cols.filter(c => !c.src || seen.has(c.src) || (del++, sel.delete(c.id), false));
+    S.drive.last = Date.now(); S.drive.root = j.root || ''; save();
+    if (manual || add || upd || del) toast(add || upd || del ? `Drive: новых ${add}, обновлено ${upd}` + (del ? `, убрано ${del}` : '') : 'Drive: всё уже свежее');
+    if (view.name === 'home' || view.name === 'set' || view.name === 'col') render();
+  }catch(e){ toast('Google Drive: ' + (e.message === 'Failed to fetch' ? 'нет связи с мостом' : e.message)); }
+  syncing = false;
+}
+
+// ===== Заголовок и маршрутизация =====
+function head(title, back, right = ''){
+  $('hd').innerHTML = (back ? `<button class="ib" data-a="back" aria-label="Назад">←</button>` : '') + `<h1>${esc(title)}</h1>` + right;
+}
+function go(v){ view = v; sess = v.name === 'train' ? sess : null; render(); scrollTo(0, 0); }
+
+function render(){
+  const v = view;
+  if (v.name === 'home') vHome();
+  else if (v.name === 'col') vCol(col(v.id));
+  else if (v.name === 'add') vAdd();
+  else if (v.name === 'train') vTrain();
+  else if (v.name === 'set') vSet();
+}
+
+// ===== Главная: коллекции =====
+function stat(cards){
+  const n = cards.length, l = cards.filter(k => k.st === 2).length, w = cards.filter(k => k.st === 1).length;
+  return {n, l, w, h: cards.filter(k => k.hard).length, d: cards.filter(isDue).length};
+}
+function bar(s){ return s.n ? `<div class="bar"><i style="width:${s.l / s.n * 100}%;background:var(--ok)"></i><i style="width:${s.w / s.n * 100}%;background:var(--no)"></i></div>` : ''; }
+function vHome(){
+  head('Карточки', false, `<button class="ib" data-a="set" aria-label="Настройки">⚙</button>`);
+  const all = allCards(), hs = all.filter(k => k.hard), due = all.filter(isDue);
+  let h = '';
+  if (!S.cols.length) h += `<div class="empty"><p style="font-size:20px;color:var(--tx)">Пока нет коллекций</p><p>Вставь список «слово — перевод» из любого чата с ИИ, и коллекция готова.</p></div>`;
+  if (hs.length || due.length) h += `<div class="two" style="margin-bottom:10px">
+    <button class="btn sec" data-a="trainHard" ${hs.length ? '' : 'disabled'} style="color:var(--hard)">★ Сложные · ${hs.length}</button>
+    <button class="btn sec" data-a="trainDue" ${due.length ? '' : 'disabled'} style="color:var(--acc)">↻ Повторить · ${due.length}</button></div>`;
+  const row = c => { const s = stat(c.cards); return `<div class="card col ${sel.has(c.id) ? 'sel' : ''}">
+    <button class="chk ib" data-a="sel" data-id="${c.id}" aria-label="Выбрать">${sel.has(c.id) ? '✓' : ''}</button>
+    <div class="grow" data-a="open" data-id="${c.id}"><div class="nm">${esc(c.name)}</div>
+    <div class="mute">${s.l} из ${s.n} выучено ${s.h ? `<span class="pill h">★ ${s.h}</span>` : ''}${s.d ? `<span class="pill d">↻ ${s.d}</span>` : ''}</div>${bar(s)}</div></div>`; };
+  h += S.cols.filter(c => !c.src).map(row).join('');
+  // Коллекции из Google Drive: группа = папка (подпапки через « / »), коллекция = файл.
+  const groups = new Map();
+  S.cols.filter(c => c.src).sort((a, b) => grpKey(a).localeCompare(grpKey(b), 'ru', {numeric: true}) || a.name.localeCompare(b.name, 'ru', {numeric: true}))
+    .forEach(c => { const g = grpKey(c); groups.has(g) || groups.set(g, []); groups.get(g).push(c); });
+  for (const [g, cs] of groups){
+    const s = stat(cs.flatMap(c => c.cards)), all = cs.every(c => sel.has(c.id)), open = !S.fold.includes(g);
+    h += `<div class="grp ${all ? 'sel' : ''}"><button class="chk ib" data-a="selGrp" data-g="${esc(g)}" aria-label="Выбрать папку">${all ? '✓' : ''}</button>
+      <div class="grow" data-a="fold" data-g="${esc(g)}"><div class="nm">📁 ${esc(g || S.drive.root || 'Google Drive')}</div>
+      <div class="mute">${plural(cs.length, 'файл', 'файла', 'файлов')} · ${s.l} из ${s.n} выучено</div></div><span class="mute" data-a="fold" data-g="${esc(g)}">${open ? '▾' : '▸'}</span></div>`;
+    if (open) h += `<div class="sub">${cs.map(row).join('')}</div>`;
+  }
+  h += `<div class="two"><button class="btn sec" data-a="add">+ Новая коллекция</button><button class="btn sec" data-a="${S.drive.url ? 'syncNow' : 'set'}">⟳ Google Drive</button></div>`;
+  $('app').innerHTML = `<main>${h}</main>` + (S.cols.length ? `<div style="position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)"><div style="max-width:640px;margin:0 auto">
+    <button class="btn" data-a="trainSel">${sel.size ? 'Учить выбранные · ' + sel.size : 'Учить все'}</button></div></div>` : '');
+}
+
+// ===== Коллекция =====
+function vCol(c){
+  if (!c) return go({name: 'home'});
+  head(c.name, true, `<button class="ib" data-a="colMenu" aria-label="Меню">⋯</button>`);
+  const s = stat(c.cards), f = view.f || 'all';
+  const list = c.cards.filter(k => f === 'all' || (f === 'hard' && k.hard) || (f === 'new' && k.st < 2) || (f === 'done' && k.st === 2));
+  const label = k => k.st === 2 ? (isDue(k) ? 'пора повторить' : 'выучено, повтор ' + new Date(k.due).toLocaleDateString('ru', {day: 'numeric', month: 'short'})) : k.st === 1 ? 'в работе' : 'новая';
+  $('app').innerHTML = `<main>
+    <div class="card"><div class="mute">${plural(s.n, 'карточка', 'карточки', 'карточек')} · выучено ${s.l} · в работе ${s.w} · сложных ${s.h}</div>${bar(s)}
+    ${c.src ? `<div class="mute" style="margin-top:6px">Из Google Drive: ${esc([S.drive.root].concat(c.path || []).filter(Boolean).join(' / '))} / ${esc(c.file || '')}. Слова правь в самом файле: при обновлении текст берётся оттуда, прогресс сохраняется.</div>` : ''}
+    <div class="two" style="margin-top:12px"><button class="btn" data-a="trainCol">Учить</button><button class="btn sec" data-a="addTo">+ Карточки</button></div></div>
+    <div class="seg" style="margin-bottom:10px">${[['all', 'Все'], ['new', 'Учить'], ['hard', '★ Сложные'], ['done', 'Выучено']].map(([k, t]) => `<button class="${f === k ? 'on' : ''}" data-a="filt" data-f="${k}">${t}</button>`).join('')}</div>
+    <div class="card">${list.length ? list.map(k => `<div class="it" data-a="edit" data-id="${k.id}"><div>${esc(k.f)}</div><div class="mute" style="font-size:16px">${esc(k.b)}</div>
+      <button class="st ${k.hard ? 'on' : ''}" data-a="star" data-id="${k.id}" aria-label="Сложное">★</button>
+      <div class="meta">${label(k)}${k.err ? ' · ошибок ' + k.err : ''}</div></div>`).join('') : '<div class="empty">Здесь пусто</div>'}</div></main>`;
+}
+
+// ===== Добавление: вставка текста, файл, ИИ =====
+function vAdd(){
+  const c = view.to ? col(view.to) : null;
+  head(c ? 'Добавить в «' + c.name + '»' : 'Новая коллекция', true);
+  const p = parse(view.text || '');
+  $('app').innerHTML = `<main>
+    ${c ? '' : `<label>Название</label><input id="nm" value="${esc(view.nm || '')}" placeholder="Например: Испанский, глаголы">`}
+    <label>Карточки: одна на строку, «вопрос — ответ»</label>
+    <textarea id="tx" placeholder="hola — привет&#10;gracias — спасибо&#10;la casa — дом">${esc(view.text || '')}</textarea>
+    <div class="mute" id="pc">${pcText(p)}</div>
+    <div class="prev" id="pv">${pvHtml(p)}</div>
+    <div class="two" style="margin-top:10px"><button class="btn sec" data-a="paste">Вставить</button><button class="btn sec" data-a="file">Из файла</button></div>
+    <input type="file" id="fi" accept=".txt,.csv,.tsv,text/plain" hidden>
+    <button class="btn" data-a="saveAdd">Сохранить</button>
+    <div class="card" style="margin-top:16px"><b>Карточки от ИИ</b>
+      <p class="mute">Опиши тему, получи список и вставь сюда. Или скопируй готовый запрос для любого чата (Claude, ChatGPT, Grok).</p>
+      <input id="topic" placeholder="Тема: 50 частых испанских глаголов, с примером" value="${esc(view.topic || '')}">
+      <div class="two" style="margin-top:10px"><button class="btn sec" data-a="copyPrompt">Копировать запрос</button><button class="btn sec" data-a="aiGen">✨ Сделать здесь</button></div>
+      <div class="mute" style="margin-top:6px">${aiKey() ? 'Ключ Claude есть, «Сделать здесь» работает.' : '«Сделать здесь» работает после ключа Claude в настройках.'}</div></div></main>`;
+  $('tx').oninput = () => { view.text = $('tx').value; const q = parse(view.text); $('pc').textContent = pcText(q); $('pv').innerHTML = pvHtml(q); };
+  $('fi').onchange = async e => { const f = e.target.files[0]; if (!f) return; const t = await f.text(); view.text = (view.text ? view.text + '\n' : '') + t; if (!c && !$('nm').value) view.nm = f.name.replace(/\.\w+$/, ''); keepInputs(); render(); };
+}
+const pcText = p => p.cards.length || p.bad.length ? `Распознано: ${p.cards.length}` + (p.bad.length ? ` · без разделителя: ${p.bad.length} (пропущу)` : '') : '';
+const pvHtml = p => p.cards.slice(0, 50).map(([f, b]) => `<div><b>${esc(f)}</b> → ${esc(b)}</div>`).join('') + p.bad.slice(0, 5).map(l => `<div style="color:var(--no)">${esc(l)}</div>`).join('');
+function keepInputs(){ if ($('nm')) view.nm = $('nm').value; if ($('tx')) view.text = $('tx').value; if ($('topic')) view.topic = $('topic').value; }
+
+async function aiCall(prompt){
+  const key = aiKey(); if (!key){ toast('Сначала вставь ключ Claude в настройках'); return null; }
+  const r = await fetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {
+    'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
+    'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true'},
+    body: JSON.stringify({model: AI_MODEL, max_tokens: 16000, fallbacks: 'default', thinking: {type: 'adaptive'}, output_config: {effort: 'low'},
+      system: 'Ты делаешь карточки для запоминания (флеш-карты). Пользователь говорит по-русски. Карточки короткие: на лицевой стороне слово, фраза или вопрос, на обороте ответ. ' + AI_FORMAT,
+      messages: [{role: 'user', content: prompt}]})});
+  const j = await r.json();
+  if (!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  if (j.stop_reason === 'refusal') throw new Error('ИИ отказался делать эти карточки');
+  return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+}
+async function busy(btn, fn){ const t = btn.textContent; btn.disabled = true; btn.textContent = '⏳ Думаю…'; try{ await fn(); }catch(e){ toast('Не получилось: ' + e.message); } btn.disabled = false; btn.textContent = t; }
+
+// ===== Тренировка =====
+// Окно: учим не больше S.set.win карточек одновременно. Выучил одну (need раз подряд «знал») — в окно встаёт следующая новая.
+function startTrain(mode, ids, title){
+  let pool;
+  const cards = mode === 'hard' ? allCards().filter(k => k.hard) : mode === 'due' ? allCards().filter(isDue) : allCards().filter(k => ids.includes(k._c));
+  if (mode === 'learn') pool = cards.filter(k => k.st === 1).concat(cards.filter(k => k.st === 0));
+  else pool = cards.slice().sort(() => Math.random() - .5);
+  if (!pool.length){
+    const d = cards.filter(isDue).length;
+    if (mode === 'learn' && d){ return startTrain('due', null, 'Повторение'), toast('Новых нет, повторяем выученные'); }
+    return toast(mode === 'learn' ? 'Здесь всё выучено. Повтор придёт по расписанию' : 'Нечего тренировать');
+  }
+  sess = {mode, title, pool: pool.map(k => k.id), act: [], done: 0, total: pool.length, lastId: null, cur: null, shown: false, lapsed: new Set(), wrong: 0, right: 0, side: 'f'};
+  fill(); next(); view = {name: 'train'}; render();
+}
+const byId = id => allCards().find(k => k.id === id);
+function fill(){ while (sess.act.length < (sess.mode === 'learn' ? S.set.win : Math.max(S.set.win, 5)) && sess.pool.length) sess.act.push(sess.pool.shift()); }
+function next(){
+  if (!sess.act.length){ sess.cur = null; return; }
+  const opts = sess.act.length > 1 ? sess.act.filter(id => id !== sess.lastId) : sess.act;
+  sess.cur = opts[Math.floor(Math.random() * opts.length)]; sess.shown = false;
+  const d = S.set.dir; sess.side = d === 'mix' ? (Math.random() < .5 ? 'f' : 'b') : d === 'bf' ? 'b' : 'f';
+}
+function answer(ok){
+  const k = byId(sess.cur); if (!k) return next(), render();
+  sess.lastId = k.id;
+  const need = sess.mode === 'due' && !sess.lapsed.has(k.id) ? 1 : S.set.need;
+  if (ok){
+    sess.right++; k.ok = (k.ok || 0) + 1;
+    if (k.ok >= need){
+      if (sess.mode !== 'hard' || k.st !== 2){
+        const wasDue = k.st === 2 && !sess.lapsed.has(k.id);
+        k.iv = wasDue ? Math.max(2, Math.round((k.iv || 1) * 2.5)) : 1;
+        k.st = 2; k.due = dayStart() + k.iv * DAY;
+      }
+      k.ok = 0; sess.act = sess.act.filter(x => x !== k.id); sess.done++; fill();
+    }
+  } else {
+    sess.wrong++; k.ok = 0; k.err = (k.err || 0) + 1; sess.lapsed.add(k.id);
+    if (sess.mode !== 'hard') k.st = 1;
+    if (!k.hard && S.set.autoHard && k.err >= S.set.autoHard){ k.hard = true; toast('★ Добавил в «Сложные»'); }
+  }
+  save(); next(); render();
+}
+function speak(t){ t = String(t).replace(/\s*[\[(][^\])]*[а-яё][^\])]*[\])]/gi, '').trim(); try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = /[а-яё]/i.test(t) ? 'ru-RU' : (S.set.lang || 'en-US'); speechSynthesis.speak(u); }catch(e){ toast('Озвучка недоступна'); } }
+function vTrain(){
+  const s = sess; if (!s) return go({name: 'home'});
+  head(s.title, true);
+  if (!s.cur){
+    $('app').innerHTML = `<div class="train"><div class="empty"><p style="font-size:26px;color:var(--tx)">Готово 🎉</p>
+      <p>Выучено в этой сессии: ${s.done} из ${s.total}<br>Ответов «знал»: ${s.right} · «не знал»: ${s.wrong}</p></div>
+      <button class="btn" data-a="back">К коллекциям</button></div>`; return;
+  }
+  const k = byId(s.cur), q = s.side === 'f' ? k.f : k.b, a = s.side === 'f' ? k.b : k.f, need = s.mode === 'due' && !s.lapsed.has(k.id) ? 1 : S.set.need;
+  const dots = Array.from({length: need}, (_, i) => `<i class="${i < (k.ok || 0) ? 'on' : ''}"></i>`).join('');
+  $('app').innerHTML = `<div class="train">
+    <div class="stats"><span>В работе ${s.act.length}</span><span>Выучено ${s.done}/${s.total}</span><span>Ждут ${s.pool.length}</span></div>
+    <div class="flash anim ${k.st === 0 && !s.lapsed.has(k.id) ? 'new' : ''}" data-a="flip">
+      <div class="corner l"><button data-a="say" aria-label="Озвучить">🔊</button></div>
+      <div class="corner r"><button class="${k.hard ? 'on' : ''}" data-a="starCur" aria-label="Сложное">★</button><button data-a="editCur" aria-label="Изменить">✎</button></div>
+      <div class="q">${esc(q)}</div>
+      ${s.shown ? `<div class="a">${esc(a)}</div>` : '<div class="tap">нажми, чтобы увидеть ответ</div>'}
+    </div>
+    <div class="dots">${dots}</div>
+    ${s.shown ? `<div class="two" style="margin-top:10px"><button class="btn no" data-a="no">Не знал</button><button class="btn ok" data-a="yes">Знал</button></div>`
+      : `<button class="btn sec" data-a="flip" style="margin-top:10px">Показать ответ</button>`}
+  </div>`;
+}
+
+// ===== Настройки =====
+function vSet(){
+  head('Настройки', true);
+  const st = S.set, num = (id, v, min, max) => `<input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${v}">`;
+  $('app').innerHTML = `<main><div class="card">
+    <label>Сколько карточек учить одновременно</label>${num('win', st.win, 3, 50)}
+    <label>Сколько раз подряд «знал», чтобы карточка считалась выученной</label>${num('need', st.need, 1, 5)}
+    <label>После скольких ошибок карточка сама попадает в «Сложные» (0 — только вручную)</label>${num('autoHard', st.autoHard, 0, 10)}
+    <label>Какой стороной показывать</label>
+    <div class="seg">${[['fb', 'Вопрос'], ['bf', 'Ответ'], ['mix', 'Вперемешку']].map(([k, t]) => `<button class="${st.dir === k ? 'on' : ''}" data-a="dir" data-d="${k}">${t}</button>`).join('')}</div>
+    <label>Язык озвучки иностранных слов</label>
+    <select id="lang">${[['en-US', 'Английский'], ['es-ES', 'Испанский'], ['de-DE', 'Немецкий'], ['fr-FR', 'Французский'], ['it-IT', 'Итальянский'], ['zh-CN', 'Китайский'], ['vi-VN', 'Вьетнамский'], ['th-TH', 'Тайский']].map(([k, t]) => `<option value="${k}" ${(st.lang || 'en-US') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <button class="btn" data-a="saveSet">Сохранить</button></div>
+    <div class="card"><b>Google Drive</b><p class="mute">Словари из папки на Диске (с подпапками) подтягиваются сами при открытии. Папка = группа, файл = коллекция. Нужен адрес моста /exec, инструкция в начале файла apps-script/Code.gs.
+    ${S.drive.last ? 'Последнее обновление: ' + new Date(S.drive.last).toLocaleString('ru', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.' : ''}</p>
+    <input id="durl" value="${esc(S.drive.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <div class="two" style="margin-top:10px"><button class="btn sec" data-a="saveDrive">Сохранить</button><button class="btn sec" data-a="syncNow" ${S.drive.url ? '' : 'disabled'}>⟳ Обновить</button></div></div>
+    <div class="card"><b>Ключ Claude</b><p class="mute">Нужен для «✨ Сделать здесь» и «Переделать с ИИ». Хранится только на этом телефоне. ${aiKey() ? 'Сейчас ключ есть.' : 'Сейчас ключа нет.'}</p>
+    <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off"><button class="btn sec" data-a="saveKey">Сохранить ключ</button></div>
+    <div class="card"><b>Резервная копия</b><p class="mute">Все коллекции с прогрессом одним файлом: на случай смены телефона.</p>
+    <div class="two"><button class="btn sec" data-a="backup">Скачать копию</button><button class="btn sec" data-a="restore">Восстановить</button></div>
+    <input type="file" id="bf" accept=".json,application/json" hidden></div></main>`;
+  $('bf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try{ const d = JSON.parse(await f.text()); if (!Array.isArray(d.cols)) throw 0;
+    ask('Заменить все коллекции копией из файла (' + plural(d.cols.length, 'коллекция', 'коллекции', 'коллекций') + ')?', 'Заменить', () => { S = Object.assign({}, DEF, d); S.set = Object.assign({}, DEF.set, d.set); save(); toast('Восстановлено'); go({name: 'home'}); }); }catch(_){ toast('Это не файл копии Карточек'); } };
+}
+
+// ===== Модальные окна =====
+function modal(html){ $('modal').innerHTML = `<div class="modal" data-a="close"><div class="box">${html}</div></div>`; }
+function close(){ $('modal').innerHTML = ''; }
+function ask(text, yes, fn, cls = 'no'){ modal(`<p style="font-size:18px">${esc(text)}</p><div class="two"><button class="btn sec" data-a="close">Отмена</button><button class="btn ${cls}" id="yes">${esc(yes)}</button></div>`); $('yes').onclick = () => { close(); fn(); }; }
+function editCard(c, k, after){
+  modal(`<label>Вопрос</label><textarea id="ef" style="min-height:80px">${esc(k ? k.f : '')}</textarea><label>Ответ</label><textarea id="eb" style="min-height:80px">${esc(k ? k.b : '')}</textarea>
+    <div class="two" style="margin-top:10px">${k ? '<button class="btn no" id="edel">Удалить</button>' : '<button class="btn sec" data-a="close">Отмена</button>'}<button class="btn" id="esave">Сохранить</button></div>
+    ${k ? `<button class="btn sec" id="ereset">Сбросить прогресс карточки</button>` : ''}`);
+  $('esave').onclick = () => { const f = $('ef').value.trim(), b = $('eb').value.trim(); if (!f || !b) return toast('Нужны обе стороны');
+    if (k){ k.f = f; k.b = b; } else c.cards.push(card(f, b)); save(); close(); after && after(); };
+  if (k){ $('edel').onclick = () => { c.cards = c.cards.filter(x => x !== k); if (sess){ sess.act = sess.act.filter(x => x !== k.id); sess.pool = sess.pool.filter(x => x !== k.id); next(); } save(); close(); after && after(); };
+    $('ereset').onclick = () => { Object.assign(k, {st: 0, ok: 0, err: 0, due: 0, iv: 0}); save(); close(); after && after(); }; }
+}
+function colMenu(c){
+  modal(`<div class="menu">
+    <button data-a="mAdd1">＋ Одна карточка</button>
+    <button data-a="mAi">✨ Переделать с ИИ</button>
+    <button data-a="mCopy">⧉ Скопировать текстом (для ИИ или для друга)</button>
+    <button data-a="mReplace">⇄ Заменить текстом из буфера (прогресс сохранится)</button>
+    <button data-a="mShare">↗ Отправить ссылкой</button>
+    <button data-a="mFile">⬇ Скачать .txt</button>
+    <button data-a="mRename">✎ Переименовать</button>
+    <button data-a="mReset">↺ Сбросить прогресс</button>
+    <button data-a="mDel" class="del">🗑 Удалить коллекцию</button></div>`);
+}
+function aiRedo(c){
+  modal(`<b>Переделать «${esc(c.name)}» с ИИ</b><p class="mute">Что изменить? Прогресс останется у карточек с тем же вопросом.</p>
+    <textarea id="ain" style="min-height:110px" placeholder="Добавь к каждому слову пример в скобках; исправь ошибки; добавь ещё 20 слов на эту тему"></textarea>
+    <button class="btn" id="ago">✨ Переделать здесь</button>
+    <button class="btn sec" id="acp">Копировать запрос для своего чата</button>
+    <p class="mute">Ответ из своего чата скопируй и нажми в меню «Заменить текстом из буфера».</p>`);
+  const prompt = () => `${$('ain').value.trim() || 'Проверь и улучши карточки: исправь ошибки, сделай ответы точнее.'}\n\nВерни весь список целиком, с изменениями.\n${AI_FORMAT}\n\nКарточки:\n${toText(c.cards)}`;
+  $('acp').onclick = () => copy(prompt(), 'Запрос скопирован, вставь в чат с ИИ');
+  $('ago').onclick = e => busy(e.target, async () => { const t = await aiCall(prompt()); if (t == null) return; const p = parse(t);
+    if (!p.cards.length) throw new Error('ИИ вернул текст без карточек');
+    close(); ask(`ИИ вернул ${plural(p.cards.length, 'карточку', 'карточки', 'карточек')} (было ${c.cards.length}). Заменить?`, 'Заменить', () => { mergeInto(c, p.cards, true); save(); render(); toast('Готово'); }, 'ok'); });
+}
+async function copy(t, msg){ try{ await navigator.clipboard.writeText(t); toast(msg || 'Скопировано'); }catch(e){ modal(`<p class="mute">Не получилось скопировать автоматически. Выдели и скопируй:</p><textarea readonly>${esc(t)}</textarea><button class="btn sec" data-a="close">Закрыть</button>`); } }
+async function readClip(){ try{ return await navigator.clipboard.readText(); }catch(e){ toast('Нет доступа к буферу. Вставь текст вручную'); return null; } }
+function download(name, text, type = 'text/plain'){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+const b64 = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+
+// Ссылка вида #add=<base64url JSON {n: название, c: [[вопрос, ответ], …]}> добавляет коллекцию.
+function hashImport(){
+  const m = location.hash.match(/^#add=(.+)$/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  try{ const d = JSON.parse(unb64(m[1])), pairs = (d.c || []).filter(p => p[0] && p[1]).map(p => [String(p[0]), String(p[1])]);
+    if (!pairs.length) throw 0;
+    const ex = S.cols.find(c => c.name === d.n);
+    ask(`Добавить «${d.n || 'Без названия'}»: ${plural(pairs.length, 'карточка', 'карточки', 'карточек')}?` + (ex ? ' Такая коллекция есть: обновлю её, прогресс сохранится.' : ''), 'Добавить', () => {
+      const c = ex || {id: uid(), name: d.n || 'Без названия', cards: []}; if (!ex) S.cols.push(c); mergeInto(c, pairs, false); save(); go({name: 'col', id: c.id}); }, 'ok');
+  }catch(e){ toast('Ссылка с карточками повреждена'); }
+}
+
+// ===== Обработчик нажатий =====
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-a]'); if (!t) return;
+  const a = t.dataset.a, c = view.id ? col(view.id) : null;
+  switch (a){
+    case 'close': if (t.classList.contains('modal') && e.target !== t) return; close(); break;
+    case 'back': close(); if (view.name === 'add' && view.to) go({name: 'col', id: view.to}); else go({name: 'home'}); break;
+    case 'set': go({name: 'set'}); break;
+    case 'add': go({name: 'add'}); break;
+    case 'open': go({name: 'col', id: t.dataset.id}); break;
+    case 'selGrp': { const cs = S.cols.filter(x => grpKey(x) === t.dataset.g), all = cs.every(x => sel.has(x.id)); cs.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); render(); break; }
+    case 'fold': { const g = t.dataset.g; S.fold = S.fold.includes(g) ? S.fold.filter(x => x !== g) : S.fold.concat(g); save(); render(); break; }
+    case 'syncNow': sync(true); break;
+    case 'saveDrive': { const v = $('durl').value.trim(); if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('Нужен адрес моста: https://script.google.com/…/exec');
+      S.drive.url = v; save(); render(); if (v) sync(true); else toast('Адрес удалён'); break; }
+    case 'sel': sel.has(t.dataset.id) ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); render(); break;
+    case 'trainSel': { const ids = sel.size ? [...sel] : S.cols.map(x => x.id); startTrain('learn', ids, sel.size === 1 ? col(ids[0]).name : sel.size ? 'Выбранные · ' + plural(sel.size, 'коллекция', 'коллекции', 'коллекций') : 'Все коллекции'); break; }
+    case 'trainCol': startTrain('learn', [c.id], c.name); break;
+    case 'trainHard': startTrain('hard', null, '★ Сложные'); break;
+    case 'trainDue': startTrain('due', null, '↻ Повторение'); break;
+    case 'addTo': go({name: 'add', to: c.id}); break;
+    case 'filt': view.f = t.dataset.f; render(); break;
+    case 'star': { const k = c.cards.find(x => x.id === t.dataset.id); k.hard = !k.hard; save(); render(); break; }
+    case 'edit': editCard(c, c.cards.find(x => x.id === t.dataset.id), render); break;
+    case 'colMenu': colMenu(c); break;
+    case 'paste': { keepInputs(); const x = await readClip(); if (x){ view.text = (view.text ? view.text.trimEnd() + '\n' : '') + x; render(); } break; }
+    case 'file': $('fi').click(); break;
+    case 'saveAdd': {
+      keepInputs(); const p = parse(view.text || ''); if (!p.cards.length) return toast('Не нашёл ни одной карточки «вопрос — ответ»');
+      let tc = view.to ? col(view.to) : null;
+      if (!tc){ const nm = (view.nm || '').trim() || 'Коллекция ' + (S.cols.length + 1); tc = {id: uid(), name: nm, cards: []}; S.cols.push(tc); }
+      const before = tc.cards.length; mergeInto(tc, p.cards, false); save();
+      toast(`Добавлено: ${tc.cards.length - before}` + (p.cards.length > tc.cards.length - before ? `, обновлено: ${p.cards.length - (tc.cards.length - before)}` : ''));
+      go({name: 'col', id: tc.id}); break;
+    }
+    case 'copyPrompt': keepInputs(); copy(`Сделай карточки для запоминания. Тема: ${view.topic || '…'}\n${AI_FORMAT}`, 'Запрос скопирован, вставь в чат с ИИ'); break;
+    case 'aiGen': keepInputs(); if (!view.topic) return toast('Напиши тему'); busy(t, async () => { const r = await aiCall('Сделай карточки. Тема: ' + view.topic); if (r == null) return;
+      const p = parse(r); if (!p.cards.length) throw new Error('ИИ вернул текст без карточек'); view.text = (view.text ? view.text.trimEnd() + '\n' : '') + toText(p.cards.map(([f, b]) => ({f, b})));
+      if (!view.to && !view.nm) view.nm = view.topic.slice(0, 40); render(); toast('Готово: ' + p.cards.length + '. Проверь и сохрани'); }); break;
+    case 'flip': if (!sess.shown){ sess.shown = true; render(); } break;
+    case 'yes': answer(true); break;
+    case 'no': answer(false); break;
+    case 'say': { const k = byId(sess.cur); speak(sess.shown ? (sess.side === 'f' ? k.b : k.f) : (sess.side === 'f' ? k.f : k.b)); break; }
+    case 'starCur': { const k = byId(sess.cur); k.hard = !k.hard; save(); toast(k.hard ? '★ В «Сложных»' : 'Убрал из «Сложных»'); render(); break; }
+    case 'editCur': { const k = byId(sess.cur); editCard(col(k._c), k, render); break; }
+    case 'mAdd1': close(); editCard(c, null, render); break;
+    case 'mAi': aiRedo(c); break;
+    case 'mCopy': close(); copy(toText(c.cards), 'Скопировано: ' + c.cards.length); break;
+    case 'mReplace': { close(); const x = await readClip(); if (x == null) break; const p = parse(x); if (!p.cards.length) return toast('В буфере нет карточек «вопрос — ответ»');
+      ask(`Заменить ${plural(c.cards.length, 'карточку', 'карточки', 'карточек')} на ${p.cards.length} из буфера? Прогресс у совпавших вопросов сохранится.`, 'Заменить', () => { mergeInto(c, p.cards, true); save(); render(); }, 'ok'); break; }
+    case 'mShare': { close(); const url = location.origin + location.pathname + '#add=' + b64(JSON.stringify({n: c.name, c: c.cards.map(k => [k.f, k.b])}));
+      if (navigator.share) navigator.share({title: c.name, url}).catch(() => {}); else copy(url, 'Ссылка скопирована'); break; }
+    case 'mFile': close(); download(c.name + '.txt', toText(c.cards)); break;
+    case 'mRename': modal(`<label>Название</label><input id="rn" value="${esc(c.name)}"><button class="btn" id="rok">Сохранить</button>`); $('rok').onclick = () => { c.name = $('rn').value.trim() || c.name; save(); close(); render(); }; break;
+    case 'mReset': ask('Сбросить прогресс всей коллекции? Карточки останутся, отметки «Сложные» тоже.', 'Сбросить', () => { c.cards.forEach(k => Object.assign(k, {st: 0, ok: 0, err: 0, due: 0, iv: 0})); save(); render(); }); break;
+    case 'mDel': ask(`Удалить «${c.name}» со всеми карточками? Это не отменить.`, 'Удалить', () => { S.cols = S.cols.filter(x => x !== c); sel.delete(c.id); save(); go({name: 'home'}); }); break;
+    case 'dir': S.set.dir = t.dataset.d; save(); render(); break;
+    case 'saveSet': { const n = (id, lo, hi) => Math.min(hi, Math.max(lo, parseInt($(id).value) || lo));
+      Object.assign(S.set, {win: n('win', 3, 50), need: n('need', 1, 5), autoHard: n('autoHard', 0, 10), lang: $('lang').value}); save(); toast('Сохранено'); break; }
+    case 'saveKey': { const v = $('key').value.trim(); try{ v ? localStorage.setItem('karty-ai', v) : localStorage.removeItem('karty-ai'); }catch(_){} toast(v ? 'Ключ сохранён' : 'Ключ удалён'); render(); break; }
+    case 'backup': download('karty-' + new Date().toLocaleDateString('ru').replace(/\./g, '-') + '.json', JSON.stringify(S), 'application/json'); break;
+    case 'restore': $('bf').click(); break;
+  }
+});
+// Клавиатура (на компьютере): пробел — ответ, ← не знал, → знал.
+document.addEventListener('keydown', e => { if (view.name !== 'train' || !sess || !sess.cur || $('modal').innerHTML || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.key === ' ' && !sess.shown){ e.preventDefault(); sess.shown = true; render(); } else if (sess.shown && e.key === 'ArrowRight') answer(true); else if (sess.shown && e.key === 'ArrowLeft') answer(false); });
+
+render(); hashImport();
+if (S.drive.url) sync(false);
+window.addEventListener('online', () => S.drive.url && Date.now() - S.drive.last > 6e5 && sync(false));
+window.addEventListener('hashchange', hashImport);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
+}
+</script>
+</body>
+</html>
