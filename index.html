@@ -201,6 +201,10 @@ function vHome(){
   const all = allCards(), hs = all.filter(k => k.hard), due = all.filter(isDue);
   let h = '';
   if (!S.cols.length) h += `<div class="empty"><p style="font-size:20px;color:var(--tx)">Пока нет коллекций</p><p>Вставь список «слово — перевод» из любого чата с ИИ, и коллекция готова.</p></div>`;
+  // Счётчик выученных слов: всего, сегодня, за 7 дней (k.lt = когда карточка впервые стала выученной).
+  if (all.length){ const L = all.filter(k => k.st === 2).length, t0 = dayStart(), td = all.filter(k => k.lt >= t0).length, wk = all.filter(k => k.lt >= t0 - 6 * DAY).length;
+    h += `<div class="card"><div class="row"><div class="grow"><div class="mute">Выучено слов</div><div style="font-size:34px;font-weight:700;line-height:1.1">${L} <span class="mute" style="font-size:17px;font-weight:400">из ${all.length}</span></div></div>
+      <div style="text-align:right"><div class="mute">сегодня</div><div style="font-size:22px;font-weight:650;color:var(--ok)">+${td}</div><div class="mute">за неделю +${wk}</div></div></div>${bar(stat(all))}</div>`; }
   if (hs.length || due.length) h += `<div class="two" style="margin-bottom:10px">
     <button class="btn sec" data-a="trainHard" ${hs.length ? '' : 'disabled'} style="color:var(--hard)">★ Сложные · ${hs.length}</button>
     <button class="btn sec" data-a="trainDue" ${due.length ? '' : 'disabled'} style="color:var(--acc)">↻ Повторить · ${due.length}</button></div>`;
@@ -316,6 +320,7 @@ function answer(ok){
       if (sess.mode !== 'hard' || k.st !== 2){
         const wasDue = k.st === 2 && !sess.lapsed.has(k.id);
         k.iv = wasDue ? Math.max(2, Math.round((k.iv || 1) * 2.5)) : 1;
+        if (k.st !== 2 && !k.lt) k.lt = Date.now();
         k.st = 2; k.due = dayStart() + k.iv * DAY;
       }
       k.ok = 0; sess.act = sess.act.filter(x => x !== k.id); sess.done++; fill();
