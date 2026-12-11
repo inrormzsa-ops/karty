@@ -453,7 +453,8 @@ document.addEventListener('click', async e => {
     case 'selGrp': { const cs = S.cols.filter(x => grpKey(x) === t.dataset.g), all = cs.every(x => sel.has(x.id)); cs.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); render(); break; }
     case 'fold': { const g = t.dataset.g; S.fold = S.fold.includes(g) ? S.fold.filter(x => x !== g) : S.fold.concat(g); save(); render(); break; }
     case 'syncNow': sync(true); break;
-    case 'saveDrive': { const v = $('durl').value.trim(); if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('Нужен адрес моста: https://script.google.com/…/exec');
+    case 'saveDrive': { const v = $('durl').value.trim(); if (/drive\.google\.com/.test(v)) return toast('Это ссылка на саму папку. Сюда нужен адрес моста, он начинается с https://script.google.com/');
+      if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('Нужен адрес моста: https://script.google.com/…/exec');
       S.drive.url = v; save(); render(); if (v) sync(true); else toast('Адрес удалён'); break; }
     case 'sel': sel.has(t.dataset.id) ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); render(); break;
     case 'trainSel': { const ids = sel.size ? [...sel] : S.cols.map(x => x.id); startTrain('learn', ids, sel.size === 1 ? col(ids[0]).name : sel.size ? 'Выбранные · ' + plural(sel.size, 'коллекция', 'коллекции', 'коллекций') : 'Все коллекции'); break; }
