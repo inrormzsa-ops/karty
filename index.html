@@ -89,11 +89,13 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
 <script>
 {
 // ===== Хранилище =====
+// Мост к папке «Словарь испанский» (Apps Script «Карточки мост» в аккаунте Стаса). Можно заменить в ⚙ → Google Drive.
+const BRIDGE = 'https://script.google.com/macros/s/AKfycbx5M0sMleNdh0YjttAlrsPeMHDgDSwBQ1BSkHE7KY-Uo1ixdhGsfnz9Qt__DsyKqWE5lA/exec';
 const KEY = 'karty-v1', AI_MODEL = 'claude-opus-5-5';
 const DEF = {cols: [], set: {win: 10, need: 2, dir: 'fb', autoHard: 2}, last: [], drive: {url: '', last: 0, root: ''}, fold: []};
 let S;
 try{ S = JSON.parse(localStorage.getItem(KEY)) || DEF; }catch(e){ S = DEF; }
-S.set = Object.assign({}, DEF.set, S.set || {}); S.cols = S.cols || []; S.last = S.last || []; S.drive = Object.assign({}, DEF.drive, S.drive || {}); S.fold = S.fold || [];
+S.set = Object.assign({}, DEF.set, S.set || {}); S.cols = S.cols || []; S.last = S.last || []; S.drive = Object.assign({}, DEF.drive, S.drive || {}); if (!S.drive.url) S.drive.url = BRIDGE; S.fold = S.fold || [];
 const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('Не удалось сохранить: память браузера переполнена'); } };
 // Разовый перенос ключа Claude со старой версии (жила рядом с «Залом» на том же домене). Дальше ключ только свой.
 try{ if (!localStorage.getItem('karty-ai') && localStorage.getItem('zal-ai')) localStorage.setItem('karty-ai', localStorage.getItem('zal-ai')); }catch(e){}
@@ -372,7 +374,7 @@ function vSet(){
     <label>Язык озвучки иностранных слов</label>
     <select id="lang">${[['en-US', 'Английский'], ['es-ES', 'Испанский'], ['de-DE', 'Немецкий'], ['fr-FR', 'Французский'], ['it-IT', 'Итальянский'], ['zh-CN', 'Китайский'], ['vi-VN', 'Вьетнамский'], ['th-TH', 'Тайский']].map(([k, t]) => `<option value="${k}" ${(st.lang || 'en-US') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <button class="btn" data-a="saveSet">Сохранить</button></div>
-    <div class="card"><b>Google Drive</b><p class="mute">Словари из папки на Диске (с подпапками) подтягиваются сами при открытии. Папка = группа, файл = коллекция. Нужен адрес моста /exec, инструкция в начале файла apps-script/Code.gs.
+    <div class="card"><b>Google Drive</b><p class="mute">Словари из папки на Диске (с подпапками) подтягиваются сами при открытии. Папка = группа, файл = коллекция. Уже подключено к папке «Словарь испанский», вводить ничего не нужно.
     ${S.drive.last ? 'Последнее обновление: ' + new Date(S.drive.last).toLocaleString('ru', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.' : ''}</p>
     <input id="durl" value="${esc(S.drive.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
     <div class="two" style="margin-top:10px"><button class="btn sec" data-a="saveDrive">Сохранить</button><button class="btn sec" data-a="syncNow" ${S.drive.url ? '' : 'disabled'}>⟳ Обновить</button></div></div>
@@ -453,7 +455,7 @@ document.addEventListener('click', async e => {
     case 'selGrp': { const cs = S.cols.filter(x => grpKey(x) === t.dataset.g), all = cs.every(x => sel.has(x.id)); cs.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); render(); break; }
     case 'fold': { const g = t.dataset.g; S.fold = S.fold.includes(g) ? S.fold.filter(x => x !== g) : S.fold.concat(g); save(); render(); break; }
     case 'syncNow': sync(true); break;
-    case 'saveDrive': { const v = $('durl').value.trim(); if (/drive\.google\.com/.test(v)) return toast('Это ссылка на саму папку. Сюда нужен адрес моста, он начинается с https://script.google.com/');
+    case 'saveDrive': { const v = $('durl').value.trim(); if (/drive\.google\.com/.test(v)) { S.drive.url = BRIDGE; save(); render(); sync(true); return toast('Ссылка на папку не нужна: словарь уже подключён'); }
       if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('Нужен адрес моста: https://script.google.com/…/exec');
       S.drive.url = v; save(); render(); if (v) sync(true); else toast('Адрес удалён'); break; }
     case 'sel': sel.has(t.dataset.id) ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); render(); break;
