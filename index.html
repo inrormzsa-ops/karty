@@ -105,6 +105,14 @@ const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e
 try{ if (!localStorage.getItem('karty-ai') && localStorage.getItem('zal-ai')) localStorage.setItem('karty-ai', localStorage.getItem('zal-ai')); }catch(e){}
 const aiKey = () => { try{ return localStorage.getItem('karty-ai') || ''; }catch(e){ return ''; } };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+// Резервная копия приходит файлом: берём только известные поля нужного типа.
+function cleanCopy(d){
+  const n = v => Number.isFinite(+v) ? +v : 0, t = v => String(v ?? ''), lim = (v, lo, hi, def) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : def, st = d.set || {}, dr = d.drive || {};
+  const cols = d.cols.filter(c => c && Array.isArray(c.cards)).map(c => { const o = {id: safeId(c.id), name: t(c.name), cards: c.cards.filter(Boolean).map(k => { const q = {id: safeId(k.id), f: t(k.f), b: t(k.b), st: lim(k.st, 0, 2, 0), ok: n(k.ok), err: n(k.err), hard: !!k.hard, due: n(k.due), iv: n(k.iv)}; if (k.lt) q.lt = n(k.lt); return q; })};
+    if (c.src) Object.assign(o, {src: t(c.src), mod: n(c.mod), file: t(c.file), path: Array.isArray(c.path) ? c.path.map(t) : []}); if (mode(c)) o.mode = mode(c); return o; });
+  return {cols, last: [], fold: Array.isArray(d.fold) ? d.fold.map(t) : [], drive: {url: /^https:\/\/script\.google(usercontent)?\.com\//.test(dr.url) ? dr.url : BRIDGE, last: n(dr.last), root: t(dr.root)},
+    set: {win: lim(st.win, 3, 50, 10), need: lim(st.need, 1, 5, 2), autoHard: lim(st.autoHard, 0, 10, 2), dir: ['fb', 'bf', 'mix'].includes(st.dir) ? st.dir : 'fb', lang: /^[a-z]{2}-[A-Z]{2}$/.test(st.lang) ? st.lang : 'es-ES', es1: 1}};
+}
 const safeId = x => /^[\w-]{1,40}$/.test(x) ? x : uid();  // копия из файла чужая: id идёт в разметку
 const DAY = 864e5;
 const dayStart = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -426,7 +434,7 @@ function vSet(){
     <div class="two"><button class="btn sec" data-a="backup">Скачать копию</button><button class="btn sec" data-a="restore">Восстановить</button></div>
     <input type="file" id="bf" accept=".json,application/json" hidden></div></main>`;
   $('bf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try{ const d = JSON.parse(await f.text()); if (!Array.isArray(d.cols)) throw 0;
-    ask('Заменить все коллекции копией из файла (' + plural(d.cols.length, 'коллекция', 'коллекции', 'коллекций') + ')?', 'Заменить', () => { d.cols.forEach(c => { c.id = safeId(c.id); (c.cards = c.cards || []).forEach(k => k.id = safeId(k.id)); }); S = Object.assign({}, DEF, d); S.set = Object.assign({}, DEF.set, d.set); save(); toast('Восстановлено'); go({name: 'home'}); }); }catch(_){ toast('Это не файл копии Карточек'); } };
+    ask('Заменить все коллекции копией из файла (' + plural(d.cols.length, 'коллекция', 'коллекции', 'коллекций') + ')?', 'Заменить', () => { S = cleanCopy(d); save(); toast('Восстановлено'); go({name: 'home'}); }); }catch(_){ toast('Это не файл копии Карточек'); } };
 }
 
 // ===== Модальные окна =====
