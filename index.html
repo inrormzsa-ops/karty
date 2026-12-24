@@ -42,6 +42,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
 .col.sel .chk{background:var(--acc);border-color:var(--acc);color:#0b1a2b}
 .col .nm{font-weight:600;overflow-wrap:anywhere}
 .grp{display:flex;gap:10px;align-items:center;padding:14px 4px 8px}.grp .chk{width:28px;height:28px;border-radius:8px;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:16px}.grp.sel .chk{background:var(--acc);border-color:var(--acc);color:#0b1a2b}.grp .nm{font-weight:650}.sub{padding-left:12px;border-left:2px solid var(--line);margin-left:16px}
+.md{flex:none;background:#2b313a;color:var(--tx);border:0;border-radius:20px;font-size:14px;padding:0 12px;height:44px;white-space:nowrap}.md.pause{color:var(--hard)}.md.known{color:var(--ok)}.off .nm{color:var(--mute)}
 .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:#2b313a;color:var(--mute);margin-right:4px}
 .pill.h{background:#3a3118;color:var(--hard)}.pill.d{background:#16283a;color:var(--acc)}
 .it{display:grid;grid-template-columns:1fr 1fr 40px;gap:8px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
@@ -96,6 +97,9 @@ const DEF = {cols: [], set: {win: 10, need: 2, dir: 'fb', autoHard: 2}, last: []
 let S;
 try{ S = JSON.parse(localStorage.getItem(KEY)) || DEF; }catch(e){ S = DEF; }
 S.set = Object.assign({}, DEF.set, S.set || {}); S.cols = S.cols || []; S.last = S.last || []; S.drive = Object.assign({}, DEF.drive, S.drive || {}); if (!S.drive.url) S.drive.url = BRIDGE; S.fold = S.fold || [];
+// Словарь испанский: раньше озвучка по умолчанию была английской. Один раз переводим на испанский.
+if (!S.set.es1){ S.set.es1 = 1; if (!S.set.lang || S.set.lang === 'en-US') S.set.lang = 'es-ES'; }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('Не удалось сохранить: память браузера переполнена'); } };
 // Разовый перенос ключа Claude со старой версии (жила рядом с «Залом» на том же домене). Дальше ключ только свой.
 try{ if (!localStorage.getItem('karty-ai') && localStorage.getItem('zal-ai')) localStorage.setItem('karty-ai', localStorage.getItem('zal-ai')); }catch(e){}
@@ -107,6 +111,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const $ = id => document.getElementById(id);
 const col = id => S.cols.find(c => c.id === id);
 const allCards = () => S.cols.flatMap(c => c.cards.map(k => (k._c = c.id, k)));
+// Состояние коллекции: '' учу, 'pause' на паузе, 'known' хорошо знаю. Пауза и «знаю» не попадают в «Учить все», «Повторить» и «Сложные». Прогресс карточек не трогаем.
+const MODES = {'': 'Учу', pause: 'Пауза', known: 'Знаю'};
+const mode = c => c.mode || '';
+const liveCards = () => allCards().filter(k => !mode(col(k._c)));
+const learned = c => mode(c) === 'known' ? c.cards.length : c.cards.filter(k => k.st === 2).length;
 const isDue = k => k.st === 2 && k.due && k.due <= dayStart() + DAY - 1;
 const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + ' ' + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
 const card = (f, b) => ({id: uid(), f, b, st: 0, ok: 0, err: 0, hard: false, due: 0, iv: 0});
@@ -150,34 +159,54 @@ function parseDoc(text){
   return lines.map(l => { const i = l.indexOf(sep); return i < 0 ? null : [l.slice(0, i).trim(), l.slice(i + sep.length).trim()]; }).filter(p => p && p[0] && p[1]);
 }
 const grpKey = c => c.src ? (c.path || []).join(' / ') : null;
-const colName = n => n.replace(/\.(txt|csv|tsv)$/i, '').replace(/_/g, ' ').trim();
-let syncing = false;
+// Номер впереди («01 Основы», «2 Разговор.txt») нужен только для порядка, на экране не показываем.
+const noNum = n => n.replace(/^\d{1,2} (?=\D)/, '');
+const colName = n => noNum(n.replace(/\.(txt|csv|tsv)$/i, '').replace(/_/g, ' ').trim());
+let syncing = false, syncErr = '';
+// Список файлов (от моста или из words.json) → коллекции. Возвращает, что изменилось.
+function applyFiles(j){
+  let add = 0, upd = 0, del = 0;
+  const seen = new Set(), first = !S.cols.some(c => c.src);
+  for (const f of j.files){
+    const pairs = parseDoc(f.text); if (!pairs.length) continue;
+    seen.add(f.id);
+    let c = S.cols.find(x => x.src === f.id);
+    if (!c){ c = {id: uid(), name: colName(f.name), cards: [], src: f.id}; S.cols.push(c); add++; }
+    else if (c.mod !== f.mod) upd++;
+    c.path = f.path; c.file = f.name; c.name = colName(f.name);
+    if (c.mod !== f.mod || !c.cards.length){ mergeInto(c, pairs, true); c.mod = f.mod; }
+  }
+  // Файл удалён из папки: убираем его коллекцию (только если пришёл непустой список).
+  if (seen.size) S.cols = S.cols.filter(c => !c.src || seen.has(c.src) || (del++, sel.delete(c.id), false));
+  if (first) S.fold = [...new Set(S.cols.filter(c => c.src).map(grpKey))];  // при первой загрузке папки свёрнуты
+  S.drive.root = j.root || ''; save();
+  return {add, upd, del};
+}
+const rerender = () => { if (view.name === 'home' || (view.name === 'col' && !$('modal').innerHTML)) render(); };
+// Запас: копия словаря рядом с приложением. Открывается сразу и без интернета, мост отвечает 20-30 секунд.
+async function loadStock(){
+  if (S.drive.url !== BRIDGE) return;
+  try{
+    const j = await (await fetch('words.json')).json();
+    if (!Array.isArray(j.files) || !j.files.length || (S.cols.some(c => c.src) && j.gen <= S.drive.last)) return;
+    applyFiles(j); S.drive.last = j.gen; save(); rerender();
+  }catch(e){}
+}
 async function sync(manual){
   const url = S.drive.url; if (!url || syncing) return;
-  if (!navigator.onLine){ if (manual) toast('Нет интернета'); return; }
-  syncing = true; if (manual) toast('Забираю словари из Google Drive…');
+  if (!navigator.onLine){ if (manual) toast('Нет интернета, слова уже на телефоне'); return; }
+  syncing = true; syncErr = ''; if (manual) toast('Проверяю папку на Диске, это до минуты'); rerender();
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
   try{
-    const r = await fetch(url, {redirect: 'follow'}), j = await r.json();
+    const r = await fetch(url, {redirect: 'follow', signal: ctl.signal}), j = await r.json();
     if (!j.ok) throw new Error(j.error || 'ошибка моста');
-    let add = 0, upd = 0, del = 0;
-    const seen = new Set();
-    for (const f of j.files){
-      const pairs = parseDoc(f.text); if (!pairs.length) continue;
-      seen.add(f.id);
-      let c = S.cols.find(x => x.src === f.id);
-      if (!c){ c = {id: uid(), name: colName(f.name), cards: [], src: f.id}; S.cols.push(c); add++; }
-      else if (c.mod !== f.mod) upd++;
-      c.path = f.path; c.file = f.name; c.name = colName(f.name);
-      if (c.mod !== f.mod || !c.cards.length){ mergeInto(c, pairs, true); c.mod = f.mod; }
-    }
-    // Файл удалён из папки — убираем его коллекцию (только если мост ответил списком, а не пустотой).
-    if (j.files.length) S.cols = S.cols.filter(c => !c.src || seen.has(c.src) || (del++, sel.delete(c.id), false));
-    S.drive.last = Date.now(); S.drive.root = j.root || ''; save();
-    if (manual || add || upd || del) toast(add || upd || del ? `Drive: новых ${add}, обновлено ${upd}` + (del ? `, убрано ${del}` : '') : 'Drive: всё уже свежее');
-    if (view.name === 'home' || view.name === 'set' || view.name === 'col') render();
-  }catch(e){ toast('Google Drive: ' + (e.message === 'Failed to fetch' ? 'нет связи с мостом' : e.message)); }
-  syncing = false;
+    const {add, upd, del} = applyFiles(j);
+    S.drive.last = Date.now(); save();
+    if (manual || add || upd || del) toast(add || upd || del ? `Диск: новых ${add}, обновлено ${upd}` + (del ? `, убрано ${del}` : '') : 'Диск: всё уже свежее');
+  }catch(e){ syncErr = e.name === 'AbortError' ? 'Диск не ответил за 90 секунд' : e.message === 'Failed to fetch' ? 'нет связи с Диском' : e.message; if (manual) toast('Google Диск: ' + syncErr); }
+  clearTimeout(tm); syncing = false; rerender();
 }
+const syncLine = () => !S.drive.url ? '' : `<div class="mute" id="syn" style="text-align:center;margin-top:12px">${syncing ? '⟳ Сверяю слова с папкой на Диске…' : syncErr ? 'Обновить с Диска не вышло: ' + esc(syncErr) + '. Слова на телефоне работают.' : S.drive.last ? 'Слова от ' + new Date(S.drive.last).toLocaleString('ru', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : ''}</div>`;
 
 // ===== Заголовок и маршрутизация =====
 function head(title, back, right = ''){
@@ -202,35 +231,42 @@ function stat(cards){
 function bar(s){ return s.n ? `<div class="bar"><i style="width:${s.l / s.n * 100}%;background:var(--ok)"></i><i style="width:${s.w / s.n * 100}%;background:var(--no)"></i></div>` : ''; }
 function vHome(){
   head('Карточки', false, `<button class="ib" data-a="set" aria-label="Настройки">⚙</button>`);
-  const all = allCards(), hs = all.filter(k => k.hard), due = all.filter(isDue);
+  const all = allCards(), live = liveCards(), hs = live.filter(k => k.hard), due = live.filter(isDue), show = view.m || 'all';
   let h = '';
-  if (!S.cols.length) h += `<div class="empty"><p style="font-size:20px;color:var(--tx)">Пока нет коллекций</p><p>Вставь список «слово — перевод» из любого чата с ИИ, и коллекция готова.</p></div>`;
+  if (!S.cols.length && syncing) h += `<div class="empty"><p style="font-size:20px;color:var(--tx)">Загружаю слова…</p><p>Первый раз это до минуты.</p></div>`;
+  else if (!S.cols.length) h += `<div class="empty"><p style="font-size:20px;color:var(--tx)">Пока нет коллекций</p><p>Вставь список «слово — перевод» из любого чата с ИИ, и коллекция готова.</p></div>`;
   // Счётчик выученных слов: всего, сегодня, за 7 дней (k.lt = когда карточка впервые стала выученной).
-  if (all.length){ const L = all.filter(k => k.st === 2).length, t0 = dayStart(), td = all.filter(k => k.lt >= t0).length, wk = all.filter(k => k.lt >= t0 - 6 * DAY).length;
+  if (all.length){ const L = S.cols.reduce((n, c) => n + learned(c), 0), t0 = dayStart(), td = all.filter(k => k.lt >= t0).length, wk = all.filter(k => k.lt >= t0 - 6 * DAY).length;
     h += `<div class="card"><div class="row"><div class="grow"><div class="mute">Выучено слов</div><div style="font-size:34px;font-weight:700;line-height:1.1">${L} <span class="mute" style="font-size:17px;font-weight:400">из ${all.length}</span></div></div>
-      <div style="text-align:right"><div class="mute">сегодня</div><div style="font-size:22px;font-weight:650;color:var(--ok)">+${td}</div><div class="mute">за неделю +${wk}</div></div></div>${bar(stat(all))}</div>`; }
+      <div style="text-align:right"><div class="mute">сегодня</div><div style="font-size:22px;font-weight:650;color:var(--ok)">+${td}</div><div class="mute">за неделю +${wk}</div></div></div>${bar({n: all.length, l: L, w: live.filter(k => k.st === 1).length})}</div>`; }
   if (hs.length || due.length) h += `<div class="two" style="margin-bottom:10px">
     <button class="btn sec" data-a="trainHard" ${hs.length ? '' : 'disabled'} style="color:var(--hard)">★ Сложные · ${hs.length}</button>
     <button class="btn sec" data-a="trainDue" ${due.length ? '' : 'disabled'} style="color:var(--acc)">↻ Повторить · ${due.length}</button></div>`;
-  const row = c => { const s = stat(c.cards); return `<div class="card col ${sel.has(c.id) ? 'sel' : ''}">
+  // Отбор по состоянию: видно, что учу, что отложил и что уже знаю.
+  if (S.cols.length){ const n = m => S.cols.filter(c => mode(c) === m).length;
+    h += `<div class="seg" style="margin-bottom:10px">${[['all', 'Все', S.cols.length], ['on', 'Учу', n('')], ['pause', 'Пауза', n('pause')], ['known', 'Знаю', n('known')]].map(([k, t, x]) => `<button class="${show === k ? 'on' : ''}" data-a="show" data-m="${k}">${t} ${x}</button>`).join('')}</div>`; }
+  const vis = S.cols.filter(c => show === 'all' || (mode(c) || 'on') === show);
+  if (S.cols.length && !vis.length) h += `<div class="empty">Здесь пусто. Состояние меняется кнопкой справа от названия.</div>`;
+  const chip = (cs, attr) => { const m = cs.every(c => mode(c) === mode(cs[0])) ? mode(cs[0]) : null; return `<button class="md ${m || ''}" ${attr} aria-label="Состояние">${m === null ? 'Разное' : MODES[m]} ▾</button>`; };
+  const row = c => { const s = stat(c.cards), m = mode(c); if (m === 'known') s.l = s.n, s.w = 0; if (m) s.h = s.d = 0; return `<div class="card col ${sel.has(c.id) ? 'sel' : ''} ${m ? 'off' : ''}">
     <button class="chk ib" data-a="sel" data-id="${c.id}" aria-label="Выбрать">${sel.has(c.id) ? '✓' : ''}</button>
     <div class="grow" data-a="open" data-id="${c.id}"><div class="nm">${esc(c.name)}</div>
-    <div class="mute">${s.l} из ${s.n} выучено ${s.h ? `<span class="pill h">★ ${s.h}</span>` : ''}${s.d ? `<span class="pill d">↻ ${s.d}</span>` : ''}</div>${bar(s)}</div></div>`; };
-  h += S.cols.filter(c => !c.src).map(row).join('');
+    <div class="mute">${s.l} из ${s.n} выучено ${s.h ? `<span class="pill h">★ ${s.h}</span>` : ''}${s.d ? `<span class="pill d">↻ ${s.d}</span>` : ''}</div>${bar(s)}</div>${chip([c], `data-a="md" data-id="${c.id}"`)}</div>`; };
+  h += vis.filter(c => !c.src).map(row).join('');
   // Коллекции из Google Drive: группа = папка (подпапки через « / »), коллекция = файл.
   const groups = new Map();
-  S.cols.filter(c => c.src).sort((a, b) => grpKey(a).localeCompare(grpKey(b), 'ru', {numeric: true}) || a.name.localeCompare(b.name, 'ru', {numeric: true}))
+  vis.filter(c => c.src).sort((a, b) => grpKey(a).localeCompare(grpKey(b), 'ru', {numeric: true}) || (a.file || '').localeCompare(b.file || '', 'ru', {numeric: true}))
     .forEach(c => { const g = grpKey(c); groups.has(g) || groups.set(g, []); groups.get(g).push(c); });
   for (const [g, cs] of groups){
-    const s = stat(cs.flatMap(c => c.cards)), all = cs.every(c => sel.has(c.id)), open = !S.fold.includes(g);
+    const s = {n: cs.reduce((n, c) => n + c.cards.length, 0), l: cs.reduce((n, c) => n + learned(c), 0)}, all = cs.every(c => sel.has(c.id)), open = show !== 'all' || !S.fold.includes(g);
     h += `<div class="grp ${all ? 'sel' : ''}"><button class="chk ib" data-a="selGrp" data-g="${esc(g)}" aria-label="Выбрать папку">${all ? '✓' : ''}</button>
-      <div class="grow" data-a="fold" data-g="${esc(g)}"><div class="nm">📁 ${esc(g || S.drive.root || 'Google Drive')}</div>
-      <div class="mute">${plural(cs.length, 'файл', 'файла', 'файлов')} · ${s.l} из ${s.n} выучено</div></div><span class="mute" data-a="fold" data-g="${esc(g)}">${open ? '▾' : '▸'}</span></div>`;
+      <div class="grow" data-a="fold" data-g="${esc(g)}"><div class="nm">${open ? '▾' : '▸'} ${esc(noNum(g) || 'Без темы')}</div>
+      <div class="mute">${plural(cs.length, 'группа', 'группы', 'групп')} · ${s.l} из ${s.n} выучено</div></div>${chip(cs, `data-a="mdGrp" data-g="${esc(g)}"`)}</div>`;
     if (open) h += `<div class="sub">${cs.map(row).join('')}</div>`;
   }
-  h += `<div class="two"><button class="btn sec" data-a="add">+ Новая коллекция</button><button class="btn sec" data-a="${S.drive.url ? 'syncNow' : 'set'}">⟳ Google Drive</button></div>`;
+  h += `<div class="two"><button class="btn sec" data-a="add">+ Новая коллекция</button><button class="btn sec" data-a="${S.drive.url ? 'syncNow' : 'set'}">⟳ Google Drive</button></div>` + syncLine();
   $('app').innerHTML = `<main>${h}</main>` + (S.cols.length ? `<div style="position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)"><div style="max-width:640px;margin:0 auto">
-    <button class="btn" data-a="trainSel">${sel.size ? 'Учить выбранные · ' + sel.size : 'Учить все'}</button></div></div>` : '');
+    <button class="btn" data-a="trainSel">${sel.size ? 'Учить выбранные · ' + sel.size : 'Учить всё, что не на паузе'}</button></div></div>` : '');
 }
 
 // ===== Коллекция =====
@@ -243,7 +279,9 @@ function vCol(c){
   $('app').innerHTML = `<main>
     <div class="card"><div class="mute">${plural(s.n, 'карточка', 'карточки', 'карточек')} · выучено ${s.l} · в работе ${s.w} · сложных ${s.h}</div>${bar(s)}
     ${c.src ? `<div class="mute" style="margin-top:6px">Из Google Drive: ${esc([S.drive.root].concat(c.path || []).filter(Boolean).join(' / '))} / ${esc(c.file || '')}. Слова правь в самом файле: при обновлении текст берётся оттуда, прогресс сохраняется.</div>` : ''}
-    <div class="two" style="margin-top:12px"><button class="btn" data-a="trainCol">Учить</button><button class="btn sec" data-a="addTo">+ Карточки</button></div></div>
+    <div class="seg" style="margin-top:12px">${Object.entries(MODES).map(([k, t]) => `<button class="${mode(c) === k ? 'on' : ''}" data-a="setMode" data-m="${k}">${t}</button>`).join('')}</div>
+    <button class="btn sec" data-a="trainAgain">Прогнать всю группу ещё раз</button>
+    <div class="two" style="margin-top:10px"><button class="btn" data-a="trainCol">Учить</button><button class="btn sec" data-a="addTo">+ Карточки</button></div></div>
     <div class="seg" style="margin-bottom:10px">${[['all', 'Все'], ['new', 'Учить'], ['hard', '★ Сложные'], ['done', 'Выучено']].map(([k, t]) => `<button class="${f === k ? 'on' : ''}" data-a="filt" data-f="${k}">${t}</button>`).join('')}</div>
     <div class="card">${list.length ? list.map(k => `<div class="it" data-a="edit" data-id="${k.id}"><div>${esc(k.f)}</div><div class="mute" style="font-size:16px">${esc(k.b)}</div>
       <button class="st ${k.hard ? 'on' : ''}" data-a="star" data-id="${k.id}" aria-label="Сложное">★</button>
@@ -294,16 +332,18 @@ async function busy(btn, fn){ const t = btn.textContent; btn.disabled = true; bt
 // ===== Тренировка =====
 // Окно: учим не больше S.set.win карточек одновременно. Выучил одну (need раз подряд «знал») — в окно встаёт следующая новая.
 function startTrain(mode, ids, title){
+  const one = ids && ids.length === 1 ? ids[0] : null;
   let pool;
-  const cards = mode === 'hard' ? allCards().filter(k => k.hard) : mode === 'due' ? allCards().filter(isDue) : allCards().filter(k => ids.includes(k._c));
-  if (mode === 'learn') pool = cards.filter(k => k.st === 1).concat(cards.filter(k => k.st === 0));
+  const cards = mode === 'hard' ? liveCards().filter(k => k.hard) : mode === 'due' && !ids ? liveCards().filter(isDue) : allCards().filter(k => ids.includes(k._c));
+  if (mode === 'dueIn') pool = cards.filter(isDue), mode = 'due';
+  else if (mode === 'learn') pool = cards.filter(k => k.st === 1).concat(cards.filter(k => k.st === 0));
   else pool = cards.slice().sort(() => Math.random() - .5);
   if (!pool.length){
     const d = cards.filter(isDue).length;
-    if (mode === 'learn' && d){ return startTrain('due', null, 'Повторение'), toast('Новых нет, повторяем выученные'); }
-    return toast(mode === 'learn' ? 'Здесь всё выучено. Повтор придёт по расписанию' : 'Нечего тренировать');
+    if (mode === 'learn' && d){ return startTrain('dueIn', ids, 'Повторение'), toast('Новых нет, повторяем выученные'); }
+    return toast(mode === 'learn' ? 'Здесь всё выучено. Можно отметить «Знаю» или прогнать ещё раз' : 'Нечего тренировать');
   }
-  sess = {mode, title, pool: pool.map(k => k.id), act: [], done: 0, total: pool.length, lastId: null, cur: null, shown: false, lapsed: new Set(), wrong: 0, right: 0, side: 'f'};
+  sess = {mode, title, one, pool: pool.map(k => k.id), act: [], done: 0, total: pool.length, lastId: null, cur: null, shown: false, lapsed: new Set(), wrong: 0, right: 0, side: 'f'};
   fill(); next(); view = {name: 'train'}; render();
 }
 const byId = id => allCards().find(k => k.id === id);
@@ -317,13 +357,13 @@ function next(){
 function answer(ok){
   const k = byId(sess.cur); if (!k) return next(), render();
   sess.lastId = k.id;
-  const need = sess.mode === 'due' && !sess.lapsed.has(k.id) ? 1 : S.set.need;
+  const need = (sess.mode === 'due' || sess.mode === 'again') && !sess.lapsed.has(k.id) ? 1 : S.set.need;
   if (ok){
     sess.right++; k.ok = (k.ok || 0) + 1;
     if (k.ok >= need){
       if (sess.mode !== 'hard' || k.st !== 2){
         const wasDue = k.st === 2 && !sess.lapsed.has(k.id);
-        k.iv = wasDue ? Math.max(2, Math.round((k.iv || 1) * 2.5)) : 1;
+        k.iv = !wasDue ? 1 : isDue(k) ? Math.max(2, Math.round((k.iv || 1) * 2.5)) : k.iv || 1;
         if (k.st !== 2 && !k.lt) k.lt = Date.now();
         k.st = 2; k.due = dayStart() + k.iv * DAY;
       }
@@ -336,16 +376,17 @@ function answer(ok){
   }
   save(); next(); render();
 }
-function speak(t){ t = String(t).replace(/\s*[\[(][^\])]*[а-яё][^\])]*[\])]/gi, '').trim(); try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = /[а-яё]/i.test(t) ? 'ru-RU' : (S.set.lang || 'en-US'); speechSynthesis.speak(u); }catch(e){ toast('Озвучка недоступна'); } }
+function speak(t){ t = String(t).replace(/\s*[\[(][^\])]*[а-яё][^\])]*[\])]/gi, '').trim(); try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = /[а-яё]/i.test(t) ? 'ru-RU' : (S.set.lang || 'es-ES'); speechSynthesis.speak(u); }catch(e){ toast('Озвучка недоступна'); } }
 function vTrain(){
   const s = sess; if (!s) return go({name: 'home'});
   head(s.title, true);
   if (!s.cur){
     $('app').innerHTML = `<div class="train"><div class="empty"><p style="font-size:26px;color:var(--tx)">Готово 🎉</p>
       <p>Выучено в этой сессии: ${s.done} из ${s.total}<br>Ответов «знал»: ${s.right} · «не знал»: ${s.wrong}</p></div>
+      ${s.one && col(s.one) && !mode(col(s.one)) && col(s.one).cards.every(k => k.st === 2) ? `<button class="btn ok" data-a="doneKnown">Отметить группу «Знаю»</button>` : ''}
       <button class="btn" data-a="back">К коллекциям</button></div>`; return;
   }
-  const k = byId(s.cur), q = s.side === 'f' ? k.f : k.b, a = s.side === 'f' ? k.b : k.f, need = s.mode === 'due' && !s.lapsed.has(k.id) ? 1 : S.set.need;
+  const k = byId(s.cur), q = s.side === 'f' ? k.f : k.b, a = s.side === 'f' ? k.b : k.f, need = (s.mode === 'due' || s.mode === 'again') && !s.lapsed.has(k.id) ? 1 : S.set.need;
   const dots = Array.from({length: need}, (_, i) => `<i class="${i < (k.ok || 0) ? 'on' : ''}"></i>`).join('');
   $('app').innerHTML = `<div class="train">
     <div class="stats"><span>В работе ${s.act.length}</span><span>Выучено ${s.done}/${s.total}</span><span>Ждут ${s.pool.length}</span></div>
@@ -372,7 +413,7 @@ function vSet(){
     <label>Какой стороной показывать</label>
     <div class="seg">${[['fb', 'Вопрос'], ['bf', 'Ответ'], ['mix', 'Вперемешку']].map(([k, t]) => `<button class="${st.dir === k ? 'on' : ''}" data-a="dir" data-d="${k}">${t}</button>`).join('')}</div>
     <label>Язык озвучки иностранных слов</label>
-    <select id="lang">${[['en-US', 'Английский'], ['es-ES', 'Испанский'], ['de-DE', 'Немецкий'], ['fr-FR', 'Французский'], ['it-IT', 'Итальянский'], ['zh-CN', 'Китайский'], ['vi-VN', 'Вьетнамский'], ['th-TH', 'Тайский']].map(([k, t]) => `<option value="${k}" ${(st.lang || 'en-US') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <select id="lang">${[['en-US', 'Английский'], ['es-ES', 'Испанский'], ['de-DE', 'Немецкий'], ['fr-FR', 'Французский'], ['it-IT', 'Итальянский'], ['zh-CN', 'Китайский'], ['vi-VN', 'Вьетнамский'], ['th-TH', 'Тайский']].map(([k, t]) => `<option value="${k}" ${(st.lang || 'es-ES') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <button class="btn" data-a="saveSet">Сохранить</button></div>
     <div class="card"><b>Google Drive</b><p class="mute">Словари из папки на Диске (с подпапками) подтягиваются сами при открытии. Папка = группа, файл = коллекция. Уже подключено к папке «Словарь испанский», вводить ничего не нужно.
     ${S.drive.last ? 'Последнее обновление: ' + new Date(S.drive.last).toLocaleString('ru', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) + '.' : ''}</p>
@@ -442,6 +483,8 @@ function hashImport(){
   }catch(e){ toast('Ссылка с карточками повреждена'); }
 }
 
+function setMode(cs, m){ cs.forEach(c => { if (m) c.mode = m; else delete c.mode; if (m) sel.delete(c.id); }); save(); toast(m === 'known' ? 'Отмечено «Знаю»' : m ? 'На паузе' : 'Снова учу'); }
+
 // ===== Обработчик нажатий =====
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t) return;
@@ -455,11 +498,19 @@ document.addEventListener('click', async e => {
     case 'selGrp': { const cs = S.cols.filter(x => grpKey(x) === t.dataset.g), all = cs.every(x => sel.has(x.id)); cs.forEach(x => all ? sel.delete(x.id) : sel.add(x.id)); render(); break; }
     case 'fold': { const g = t.dataset.g; S.fold = S.fold.includes(g) ? S.fold.filter(x => x !== g) : S.fold.concat(g); save(); render(); break; }
     case 'syncNow': sync(true); break;
+    case 'show': view.m = t.dataset.m; render(); break;
+    case 'md': case 'mdGrp': { const cs = a === 'md' ? [col(t.dataset.id)] : S.cols.filter(x => x.src && grpKey(x) === t.dataset.g && (!view.m || view.m === 'all' || (mode(x) || 'on') === view.m));
+      modal(`<b>${esc(a === 'md' ? cs[0].name : (noNum(t.dataset.g) || 'Без темы') + ': ' + plural(cs.length, 'группа', 'группы', 'групп'))}</b><div class="menu">
+        <button data-m="">▶ Учу: показывать в тренировках</button><button data-m="pause">⏸ Пауза: пока не показывать</button><button data-m="known">✓ Хорошо знаю: убрать из тренировок</button></div><p class="mute">Прогресс сохраняется, вернуть можно в любой момент.</p>`);
+      $('modal').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { setMode(cs, b.dataset.m); close(); render(); }); break; }
+    case 'setMode': setMode([c], t.dataset.m); render(); break;
+    case 'doneKnown': setMode([col(sess.one)], 'known'); go({name: 'home'}); break;
+    case 'trainAgain': startTrain('again', [c.id], c.name); break;
     case 'saveDrive': { const v = $('durl').value.trim(); if (/drive\.google\.com/.test(v)) { S.drive.url = BRIDGE; save(); render(); sync(true); return toast('Ссылка на папку не нужна: словарь уже подключён'); }
       if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) return toast('Нужен адрес моста: https://script.google.com/…/exec');
       S.drive.url = v; save(); render(); if (v) sync(true); else toast('Адрес удалён'); break; }
     case 'sel': sel.has(t.dataset.id) ? sel.delete(t.dataset.id) : sel.add(t.dataset.id); render(); break;
-    case 'trainSel': { const ids = sel.size ? [...sel] : S.cols.map(x => x.id); startTrain('learn', ids, sel.size === 1 ? col(ids[0]).name : sel.size ? 'Выбранные · ' + plural(sel.size, 'коллекция', 'коллекции', 'коллекций') : 'Все коллекции'); break; }
+    case 'trainSel': { const ids = sel.size ? [...sel] : S.cols.filter(x => !mode(x)).map(x => x.id); if (!ids.length) return toast('Все группы на паузе или уже выучены'); startTrain('learn', ids, sel.size === 1 ? col(ids[0]).name : sel.size ? 'Выбранные · ' + plural(sel.size, 'коллекция', 'коллекции', 'коллекций') : 'Всё, что учу'); break; }
     case 'trainCol': startTrain('learn', [c.id], c.name); break;
     case 'trainHard': startTrain('hard', null, '★ Сложные'); break;
     case 'trainDue': startTrain('due', null, '↻ Повторение'); break;
@@ -512,7 +563,7 @@ document.addEventListener('keydown', e => { if (view.name !== 'train' || !sess |
   if (e.key === ' ' && !sess.shown){ e.preventDefault(); sess.shown = true; render(); } else if (sess.shown && e.key === 'ArrowRight') answer(true); else if (sess.shown && e.key === 'ArrowLeft') answer(false); });
 
 render(); hashImport();
-if (S.drive.url) sync(false);
+loadStock().then(() => S.drive.url && sync(false));
 window.addEventListener('online', () => S.drive.url && Date.now() - S.drive.last > 6e5 && sync(false));
 window.addEventListener('hashchange', hashImport);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
