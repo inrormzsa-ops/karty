@@ -240,6 +240,28 @@ async function sync(manual){
 }
 const syncLine = () => !S.drive.url ? '' : `<div class="mute" id="syn" style="text-align:center;margin-top:12px">${syncing ? '⟳ Сверяю слова с папкой на Диске…' : syncErr ? 'Обновить с Диска не вышло: ' + esc(syncErr) + '. Слова на телефоне работают.' : S.drive.last ? 'Слова от ' + new Date(S.drive.last).toLocaleString('ru', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : ''}</div>`;
 
+// ===== Число выученных слов уходит Каю =====
+// Форма Google в аккаунте Стаса, только счётчики, без самих слов. Не чаще раза в 20 часов, если ничего не изменилось; без сети уйдёт при следующем открытии.
+const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLScXbe7QmYRmiz3ae0roupgY9kMYVpKh4VP3CKFpGZcJS9UfYA/formResponse', FIELD = 'entry.828798247', SENT = 'karty-sent';
+function counts(){
+  const day = t => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
+  const days = {}, g = {}, from = dayStart() - 20 * DAY; let l = 0, n = 0, m = 0;
+  for (const c of S.cols){ const x = learned(c); l += x; n += c.cards.length; if (mode(c) === 'known') m++;
+    if (c.src && x) g[(c.path || []).concat(c.file || c.name).map(t => (t.match(/^\d+/) || [t.slice(0, 12)])[0]).join('/')] = [x, c.cards.length];
+    for (const k of c.cards) if (k.lt >= from) days[day(k.lt)] = (days[day(k.lt)] || 0) + 1; }
+  return {v: 1, l, n, m, days, g};
+}
+let sending = false;
+async function report(){
+  if (location.hostname !== 'inrormzsa-ops.github.io' || !navigator.onLine || sending) return;
+  const c = counts(); if (!c.l && !S.cols.some(x => x.cards.some(k => k.st))) return;  // пустой браузер молчит
+  let was = {}; try{ was = JSON.parse(localStorage.getItem(SENT)) || {}; }catch(e){}
+  const sig = JSON.stringify(c); if (was.sig === sig && Date.now() - was.at < 20 * 36e5) return;
+  const id = was.id || uid(); sending = true;
+  try{ await fetch(FORM, {method: 'POST', mode: 'no-cors', keepalive: true, body: new URLSearchParams({[FIELD]: JSON.stringify({id, ...c})})}); localStorage.setItem(SENT, JSON.stringify({id, sig, at: Date.now()})); }catch(e){}
+  sending = false;
+}
+
 // ===== Заголовок и маршрутизация =====
 function head(title, back, right = ''){
   $('hd').innerHTML = (back ? `<button class="ib" data-a="back" aria-label="Назад">←</button>` : '') + `<h1>${esc(title)}</h1>` + right;
@@ -470,7 +492,7 @@ function vSet(){
     <div class="two" style="margin-top:10px"><button class="btn sec" data-a="saveDrive">Сохранить</button><button class="btn sec" data-a="syncNow" ${S.drive.url ? '' : 'disabled'}>⟳ Обновить</button></div></div>
     <div class="card"><b>Ключ Claude</b><p class="mute">Нужен для «✨ Сделать здесь» и «Переделать с ИИ». Хранится только на этом телефоне. ${aiKey() ? 'Сейчас ключ есть.' : 'Сейчас ключа нет.'}</p>
     <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off"><button class="btn sec" data-a="saveKey">Сохранить ключ</button></div>
-    <div class="card"><b>Резервная копия</b><p class="mute">Все коллекции с прогрессом одним файлом: на случай смены телефона.</p>
+    <div class="card"><b>Резервная копия</b><p class="mute">Все коллекции с прогрессом одним файлом: на случай смены телефона. Число выученных слов приложение само отправляет Каю для отчёта, сами слова не уходят.</p>
     <div class="two"><button class="btn sec" data-a="backup">Скачать копию</button><button class="btn sec" data-a="restore">Восстановить</button></div>
     <input type="file" id="bf" accept=".json,application/json" hidden></div></main>`;
   $('bf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try{ const d = JSON.parse(await f.text()); if (!Array.isArray(d.cols)) throw 0;
@@ -616,6 +638,9 @@ document.addEventListener('keydown', e => { if (view.name !== 'train' || !sess |
 
 render(); hashImport();
 loadStock().then(() => S.drive.url && sync(false));
+setTimeout(report, 4000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') report(); });
+window.addEventListener('online', report);
 window.addEventListener('online', () => S.drive.url && Date.now() - S.drive.last > 6e5 && sync(false));
 window.addEventListener('hashchange', hashImport);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});

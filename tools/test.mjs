@@ -4,7 +4,7 @@ const U=process.argv[2]||'http://127.0.0.1:8742/', real=JSON.parse(fs.readFileSy
 const total=real.files.reduce((n,f)=>n+f.text.trim().split('\n').length,0);
 const V=real.files.filter(f=>f.path[0]==='02 Глаголы').length;
 let bad=0; const ok=(c,t,x='')=>{console.log(c?'ok  ':'СБОЙ',t,x); if(!c)bad++;};
-const exe='/home/admin/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell';
+const exe=process.env.CHROME||'/usr/bin/google-chrome';
 const b=await chromium.launch({executablePath:exe});
 async function page(bridge, init){ const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'}); if(init) await c.addInitScript(init);
   const p=await c.newPage(); p.errs=[]; p.on('pageerror',e=>p.errs.push(e.message)); await p.route('https://script.google.com/**',bridge); await p.goto(U); return p; }
@@ -71,6 +71,14 @@ T('резервная копия',async()=>{ const p=await page(r=>r.abort()); a
   await put(JSON.stringify(s)); await p.locator('.grp [data-a=fold]').first().click(); await p.locator('.sub .nm').nth(1).click(); await p.click('[data-a=back]'); await p.click('[data-a=set]'); r=await S(p);
   ok(!(await p.evaluate(()=>window.hak))&&!JSON.stringify(r).includes('zlo.example')&&r.set.win===10&&!p.errs.length,'подменённая копия код не запускает',p.errs.join()); }),
 T('мост упал',async()=>{ const p=await page(r=>r.abort()); await p.waitForFunction(()=>/не вышло/.test(document.getElementById('syn')?.textContent||'')); ok(await p.locator('.grp').count()===13,'мост упал: слова есть, причина написана',await p.innerText('#syn')); }),
+T('отправка числа',async()=>{ const L='https://inrormzsa-ops.github.io/karty/', c=await b.newContext({serviceWorkers:'block'}), p=await c.newPage(), got=[]; let net=true;
+  await p.route('https://script.google.com/**',r=>r.abort()); await p.route(L+'**',async r=>{ const f=new URL(r.request().url()).pathname.replace('/karty/','')||'index.html'; const u=new URL('../'+f,import.meta.url); fs.existsSync(u)?r.fulfill({path:u.pathname}):r.fulfill({status:404}); });
+  await p.route('https://docs.google.com/**',r=>{ if(!net) return r.abort(); got.push(JSON.parse(new URLSearchParams(r.request().postData()).get('entry.828798247'))); r.fulfill({status:200,body:'ok'}); });
+  await p.goto(L); await p.waitForSelector('.grp'); await p.waitForTimeout(4500); ok(got.length===0,'пустой браузер молчит');
+  await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('karty-v1')); s.cols[0].cards.slice(0,5).forEach(k=>Object.assign(k,{st:2,due:9e14,iv:3,lt:Date.now()})); s.cols[1].mode='known'; localStorage.setItem('karty-v1',JSON.stringify(s));});
+  net=false; await p.reload(); await p.waitForTimeout(4500); ok(got.length===0,'без сети не отправлено'); net=true; await p.reload(); await p.waitForTimeout(4500);
+  const k=(await S(p)).cols[1].cards.length, g=got[0]||{}; ok(got.length===1&&g.l===5+k&&g.n===total&&g.m===1&&Object.values(g.days).join()==='5'&&g.g['01/1'][0]===5,'счёт ушёл при открытии, повторил после сбоя сети',JSON.stringify(g));
+  ok(!/[а-яё]/i.test(JSON.stringify(g)),'слова не уходят'); await p.reload(); await p.waitForTimeout(4500); ok(got.length===1,'без перемен второй раз не шлёт'); await c.close(); }),
 T('старые данные',async()=>{ const p=await page(r=>r.abort(),()=>{ if(!localStorage.getItem('karty-v1')) localStorage.setItem('karty-v1',JSON.stringify({cols:[{id:'my',name:'Моя',cards:[{id:'a',f:'q',b:'w',st:2,ok:0,err:0,due:0,iv:1}]}],set:{win:10,need:2,dir:'fb',autoHard:2,lang:'en-US'},last:[],drive:{url:'',last:0,root:''},fold:[]})); }); await p.waitForSelector('.grp');
   const s=await S(p); ok(s.cols[0].id==='my'&&s.cols[0].cards[0].st===2&&s.cols.length===real.files.length+1,'свои старые коллекции не тронуты'); ok(s.set.lang==='es-MX','озвучка испанская, как чтение в словаре'); }),
 ]);
