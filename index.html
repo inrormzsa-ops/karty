@@ -247,7 +247,7 @@ function counts(){
   const day = t => { const d = new Date(t); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-'); };
   const days = {}, g = {}, from = dayStart() - 20 * DAY; let l = 0, n = 0, m = 0;
   for (const c of S.cols){ const x = learned(c); l += x; n += c.cards.length; if (mode(c) === 'known') m++;
-    if (c.src && x) g[(c.path || []).concat(c.file || c.name).map(t => (t.match(/^\d+/) || [t.slice(0, 12)])[0]).join('/')] = [x, c.cards.length];
+    if (c.src && x) g[(c.path || []).concat(c.file || c.name).map(t => (String(t).match(/^\d{1,3}(?!\d)/) || ['x'])[0]).join('/')] = [x, c.cards.length];
     for (const k of c.cards) if (k.lt >= from) days[day(k.lt)] = (days[day(k.lt)] || 0) + 1; }
   return {v: 1, l, n, m, days, g};
 }
