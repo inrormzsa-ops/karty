@@ -258,6 +258,7 @@ async function report(){
   let was = {}; try{ was = JSON.parse(localStorage.getItem(SENT)) || {}; }catch(e){}
   const sig = JSON.stringify(c); if (was.sig === sig && Date.now() - was.at < 20 * 36e5) return;
   const id = was.id || uid(); sending = true;
+  if (!was.id) try{ localStorage.setItem(SENT, JSON.stringify({id})); }catch(e){}  // номер запомнить до отправки: при закрытии страницы ответа уже не дождаться
   try{ await fetch(FORM, {method: 'POST', mode: 'no-cors', keepalive: true, body: new URLSearchParams({[FIELD]: JSON.stringify({id, ...c})})}); localStorage.setItem(SENT, JSON.stringify({id, sig, at: Date.now()})); }catch(e){}
   sending = false;
 }
